@@ -66,16 +66,27 @@ Metal Wolf Chaos XD runs its game logic (physics, AI, timers and animation) 30 t
 > Only the **Steam** version of Metal Wolf Chaos XD is supported (build 4390642, the current one). On any other `wilson.exe` the mod stays inactive and the game runs normally at 30 FPS.
 
 <details>
-<summary><b>Steam Deck / Linux (Proton)</b></summary>
+<summary><b>🐧 Steam Deck / Linux (Proton)</b></summary>
 <br>
 
-Proton only loads a game's own `dinput8.dll` when told to. Copy the files as above, then set the game's **Launch Options** in Steam (Properties › General) to:
+The mod runs under Proton like any other Windows game mod. Proton uses its own built-in `dinput8.dll` unless told otherwise, so one extra step is needed:
 
-```
-WINEDLLOVERRIDES="dinput8=n,b" %command%
-```
+1. Install the mod as above. In Steam, **Manage › Browse local files** opens the game folder on Linux too.
+2. In Steam, open the game's **Properties › General › Launch Options** and paste:
+   ```
+   WINEDLLOVERRIDES="dinput8=n,b" %command%
+   ```
+3. Start the game and check that `MetalWolfChaos-unlock-fps.log` appeared in the game folder:
+   - The first line says **Steam 4390642 verified** and **GraphicsMenu=1**: the mod is running and **FRAME RATE** is in Options › Graphics.
+   - **No log file:** the launch option isn't applied. Check it for typos and restart the game.
 
-This setup hasn't been tested yet; reports are welcome.
+**Steam Deck tips**
+
+- Each extra frame costs CPU time, and the Deck's CPU is modest. Start with **60**, and try **90** on a Deck OLED.
+- In the quick access menu (**…**) › **Performance**, turn the **frame limit** off or set it to the same rate as the mod. Otherwise it caps the extra frames.
+
+> [!NOTE]
+> Linux and Steam Deck support is being tested. If something doesn't work, please open an issue and attach `MetalWolfChaos-unlock-fps.log`.
 </details>
 
 <details>
