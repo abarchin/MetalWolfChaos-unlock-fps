@@ -12,6 +12,8 @@
 **Metal Wolf Chaos XD runs at 30 FPS. This mod renders it at 60, 120, 240, 360, or any rate in between,<br>
 without speeding up the game.**
 
+<a href="https://github.com/abarchin/MetalWolfChaos-unlock-fps/releases/latest"><img src="https://img.shields.io/github/v/release/abarchin/MetalWolfChaos-unlock-fps?label=DOWNLOAD&style=for-the-badge&color=f59628&labelColor=0b0f12" alt="Download the latest release"></a>
+
 [Install](#deployment--install-in-30-seconds) · [Settings](#armory--settings) · [How it works](#intel--how-it-works) · [Performance](#field-report--performance) · [FAQ](#comms--troubleshooting)
 
 </div>
@@ -50,15 +52,15 @@ Metal Wolf Chaos XD runs its game logic (physics, AI, timers and animation) 30 t
 
 ## ▌DEPLOYMENT · Install in 30 seconds
 
-<img src=".github/media/install.png" alt="Drag the repository files into the game folder, next to wilson.exe" width="100%">
+<img src=".github/media/install.png" alt="Extract the release zip into the game folder, next to wilson.exe" width="100%">
 
-1. **Download** this repository: **Code › Download ZIP** at the top of this page ([direct link](https://github.com/abarchin/MetalWolfChaos-unlock-fps/archive/refs/heads/main.zip)), then extract it.
+1. **Download** `MetalWolfChaos-unlock-fps-vX.Y.Z.zip` from the **[latest release](https://github.com/abarchin/MetalWolfChaos-unlock-fps/releases/latest)**.
 2. **Open the game folder.** In Steam, right-click **Metal Wolf Chaos XD** › **Manage** › **Browse local files**. It's the folder that contains `wilson.exe`.
-3. **Drag and drop** everything from the extracted folder into the game folder. Accept if Windows asks to replace files.
+3. **Extract** the zip into the game folder, or open it and drag its files in. Accept if Windows asks to replace files.
 4. **Play.** Pick your frame rate in **Options › Graphics › FRAME RATE**. The default is **60 FPS**.
 
 > [!TIP]
-> Only `dinput8.dll` is required. `MetalWolfChaos-unlock-fps.ini` holds your settings, and the rest (`README.md`, `LICENSE`, `source`) is harmless to copy along or skip.
+> Only `dinput8.dll` is required; `MetalWolfChaos-unlock-fps.ini` holds your settings. The repository root is the same drop-in package, so **Code › Download ZIP** works too: drag everything in, and the extra files (`README.md`, `source`, …) are harmless.
 
 > [!IMPORTANT]
 > Only the **Steam** version of Metal Wolf Chaos XD is supported (build 4390642, the current one). On any other `wilson.exe` the mod stays inactive and the game runs normally at 30 FPS.
@@ -80,7 +82,7 @@ This setup hasn't been tested yet; reports are welcome.
 <summary><b>Updating and uninstalling</b></summary>
 <br>
 
-- **Update:** drop the new files over the old ones. To keep your saved frame rate, don't replace `MetalWolfChaos-unlock-fps.ini`.
+- **Update:** extract the [latest release](https://github.com/abarchin/MetalWolfChaos-unlock-fps/releases/latest) over the old files. To keep your saved frame rate, don't replace `MetalWolfChaos-unlock-fps.ini`.
 - **Uninstall:** delete `dinput8.dll`, `MetalWolfChaos-unlock-fps.ini` and `MetalWolfChaos-unlock-fps.log` from the game folder. Steam's **Verify integrity of game files** isn't needed, since the mod never changes game files.
 </details>
 
