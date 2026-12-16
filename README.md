@@ -12,7 +12,7 @@
 **Metal Wolf Chaos XD runs at 30 FPS. This mod renders it at 60, 120, 240, 360, or any rate in between,<br>
 without speeding up the game.**
 
-<a href="https://github.com/abarchin/MetalWolfChaos-unlock-fps/releases/latest"><img src="https://img.shields.io/github/v/release/abarchin/MetalWolfChaos-unlock-fps?label=DOWNLOAD&style=for-the-badge&color=f59628&labelColor=0b0f12" alt="Download the latest release"></a>
+<a href="https://github.com/abarchin/MetalWolfChaos-unlock-fps/releases/latest"><img src=".github/media/download.png" alt="Download the latest release" width="420"></a>
 
 [Install](#deployment--install-in-30-seconds) · [Settings](#armory--settings) · [How it works](#intel--how-it-works) · [Performance](#field-report--performance) · [FAQ](#comms--troubleshooting)
 
