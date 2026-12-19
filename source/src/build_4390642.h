@@ -24,6 +24,7 @@ inline constexpr std::uintptr_t submitScene = 0x07b280;
 inline constexpr std::uintptr_t drawMission = 0x1daab0;
 inline constexpr std::uintptr_t playTime = 0x98d698;
 inline constexpr std::uintptr_t missionCall = 0x1da7dc;
+inline constexpr std::uintptr_t drawCall = 0x1da7c4;
 inline constexpr std::uintptr_t present = 0x2eabc0;
 inline constexpr std::uintptr_t flip = 0x04b100;
 inline constexpr std::uintptr_t scene = 0x98cdec;
@@ -44,6 +45,31 @@ inline constexpr std::uintptr_t moviePlaying = 0x2811fb0;
 inline constexpr std::uintptr_t movieOpen = 0x2811fbc;
 inline constexpr std::uintptr_t sceneId = 0x27f968c;
 inline constexpr std::uint32_t openingMovie = 0x398;
+
+// The game's own camera and the per-view state derived from it at the start
+// of a draw. Both functions only copy from the camera and refresh culling.
+inline constexpr std::uintptr_t gameCamera = 0x27f9208;
+inline constexpr std::uintptr_t setupView = 0x1daa00;
+inline constexpr std::uintptr_t setupTransforms = 0x2b82d0;
+
+// World-to-screen projection (D3DXVec3Project) behind every HUD marker:
+// a "jmp [projectSlot]" stub.
+inline constexpr std::uintptr_t projectStub = 0x001617;
+inline constexpr std::uintptr_t projectSlot = 0x85a908;
+
+// State advanced by drawing instead of by the simulation. Subtitles and
+// radio voices (0x21b810) count their time there, in units of timeStep,
+// and start the voice of a line whose clock is still zero.
+inline constexpr std::uintptr_t voicesEnabled = 0x855631;
+inline constexpr std::uintptr_t reticle = 0x27f43f8;
+inline constexpr std::uint32_t reticleSize = 0x24;
+inline constexpr std::uintptr_t portraits = 0x27f16b8;
+inline constexpr std::uint32_t portraitStride = 0x1cc;
+inline constexpr std::uint32_t portraitCount = 17;
+inline constexpr std::uint32_t portraitState = 0x1b4;
+inline constexpr std::uint32_t portraitStateSize = 9;
+inline constexpr std::uintptr_t random = 0x28e76f8;
+inline constexpr std::uint32_t randomSize = 0x1390;
 
 // Read-only observations for the diagnostic log.
 inline constexpr std::uintptr_t frameCount = application + 0xc8;

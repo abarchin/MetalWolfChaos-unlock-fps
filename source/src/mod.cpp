@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "build_4390642.h"
 #include "timing.h"
+#include "hud.h"
 #include "menu.h"
 #include "renderer.h"
 #include "schedule.h"
 #include "settings.h"
 
 #include <windows.h>
+#include <intrin.h>
 #include <bcrypt.h>
 #include <timeapi.h>
 #include <cstdarg>
@@ -16,7 +18,7 @@
 #include <iterator>
 
 #ifndef IRON_VERSION
-#define IRON_VERSION "v1.0.0"
+#define IRON_VERSION "v1.0.1"
 #endif
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
@@ -41,6 +43,9 @@ std::uintptr_t base;
 Present present;
 Controller timing;
 Renderer renderer;
+Eye eye;
+Markers markers;
+Rewind<8192> drawState;
 FrameClock frameClock;
 bool diagnostics;
 wchar_t logPath[MAX_PATH];
@@ -268,18 +273,6 @@ void report(const Sample& now, Mode mode, Timing live, bool continuous) {
     }
 }
 
-void rebuildScene() {
-    // The normal submit consumes HUD and instance lists. Rebuild them
-    // via the mission draw entry only. Its statistics branch increments
-    // once and reports every 30, so keep the extra pass off that edge.
-    auto& playTime = field<ULONGLONG>(xd::playTime);
-    const auto saved = playTime;
-    if (saved % 30 == 29)
-        playTime = saved - 1;
-    reinterpret_cast<void(__cdecl*)()>(base + xd::drawMission)();
-    playTime = saved;
-}
-
 // Smoothed CPU cost of building one frame, so a frame is aimed at a slot
 // it can still make.
 struct Cost {
@@ -291,20 +284,78 @@ struct Cost {
 };
 Cost firstCost, laterCost;
 
-// Only the mission's final display call passes here. The other callers
-// (including menus, movies, loading and pause) continue through XD directly.
-// The stock callee (submit, then flip) receives this in ECX, pops 16 bytes
-// and returns zero.
-int __fastcall missionPresent(void* device, void*, DWORD a, DWORD b, DWORD c, DWORD d) {
+// Decided before the mission is drawn and used until it has been presented.
+struct Update {
+    bool interpolating = false;
+    bool posesValid = false;
+    bool continuous = false;
+    float fps = 0;
+    double begin = 0;
+    FrameClock::Frame frame{};
+    unsigned flips = 1;
+};
+Update update;
+
+// While a mission frame is being drawn: which moment it shows, and whether
+// it is the first one of this update.
+enum class Drawing { no, first, again };
+Drawing drawing = Drawing::no;
+
+using Project = Vec3*(__stdcall*)(Vec3*, const Vec3*, const void*, const void*, const void*, const void*);
+
+// D3DXVec3Project for the HUD, at the moment being shown.
+Vec3* __stdcall project(Vec3* out, const Vec3* in, const void* viewport, const void* projection,
+                        const void* view, const void* world) {
+    Vec3 point;
+    if (drawing != Drawing::no && in) {
+        const auto site = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+        if (drawing == Drawing::first)
+            markers.record(site, *in);
+        point = markers.at(site, *in, update.frame.alpha);
+        in = &point;
+    }
+    return field<Project>(xd::projectSlot)(out, in, viewport, projection, view, world);
+}
+
+void drawMission() { reinterpret_cast<void(__cdecl*)()>(base + xd::drawMission)(); }
+
+void rebuildScene() {
+    // The normal submit consumes HUD and instance lists. Rebuild them
+    // via the mission draw entry only. Parts of it advance on every call:
+    // stop the clock and the voices and rewind the rest, or subtitles and
+    // radio messages would run faster with every extra frame. Its statistics
+    // branch increments once and reports every 30, so keep the extra pass
+    // off that edge.
+    auto& playTime = field<ULONGLONG>(xd::playTime);
+    auto& step = field<float>(xd::timeStep);
+    auto& voices = field<BYTE>(xd::voicesEnabled);
+    const auto savedTime = playTime;
+    const float savedStep = step;
+    const BYTE savedVoices = voices;
+    if (savedTime % 30 == 29)
+        playTime = savedTime - 1;
+    step = 0.0f;
+    voices = 0;
+    drawState.restore();
+    drawing = Drawing::again;
+    eye.apply(update.frame.alpha);
+    drawMission();
+    eye.restore();
+    drawing = Drawing::no;
+    voices = savedVoices;
+    step = savedStep;
+    playTime = savedTime;
+}
+
+// Replaces the call that draws the mission. Choose the mode of this update
+// and, when interpolating, draw its first frame at the moment it will show.
+void __cdecl missionDraw() {
     static Sample last{};
-    static unsigned lastFlips = 1;
-    static bool interpolating = false;
-    static bool posesValid = false;
     const Sample now{field<DWORD>(xd::frameCount), field<DWORD>(xd::historyIndex),
                      field<ULONGLONG>(xd::playTime), field<float>(xd::missionClock),
                      GetTickCount64(), field<BYTE>(xd::scripted) != 0};
     const bool continuous = last.time && now.time - last.time < 200 &&
-                            now.frames - last.frames == lastFlips &&
+                            now.frames - last.frames == update.flips &&
                             now.scripted == last.scripted && now.clock >= last.clock;
     const bool movie = field<BYTE>(xd::movieOpen) || field<DWORD>(xd::moviePlaying);
     const bool mission = field<DWORD>(xd::sceneId) == xd::mission && field<BYTE>(xd::inMission) &&
@@ -315,63 +366,113 @@ int __fastcall missionPresent(void* device, void*, DWORD a, DWORD b, DWORD c, DW
     if (key)
         GetWindowThreadProcessId(GetForegroundWindow(), &foregroundPid);
 
-    auto& fps = field<float>(xd::fpsTarget);
-    const Timing live{fps, field<float>(xd::timeStep)};
+    const Timing live{field<float>(xd::fpsTarget), field<float>(xd::timeStep)};
     const auto mode = timing.frame(live, mission, movie, foregroundPid == GetCurrentProcessId(), key, rate);
-    const bool wasInterpolating = interpolating;
-    interpolating = mode == Mode::interpolated;
-    if (interpolating) {
-        posesValid = guardedPrepare(continuous && wasInterpolating && posesValid);
-        pacing.faults += !posesValid;
-    }
+    const bool paired = continuous && update.interpolating && update.posesValid;
     report(now, mode, live, continuous);
     last = now;
-    if (!interpolating) {
+    update.interpolating = mode == Mode::interpolated;
+    update.continuous = paired;
+    update.fps = live.fps;
+    update.flips = 1;
+    if (!update.interpolating) {
         frameClock.reset();
-        lastFlips = 1;
-        return present(device, a, b, c, d);
+        drawMission();
+        return;
     }
 
+    update.begin = seconds();
+    frameClock.begin(update.begin, rate);
+    pacing.restarts += frameClock.restarted();
+    ++pacing.updates;
+    frameClock.next(update.begin + firstCost.value, update.frame); // always shows at least one
+    eye.sample(reinterpret_cast<GameCamera*>(base + xd::gameCamera), paired);
+    markers.begin(paired);
+    drawState.save();
+    drawing = Drawing::first;
+    eye.apply(update.frame.alpha);
+    drawMission();
+    eye.restore();
+    drawing = Drawing::no;
+}
+
+// Only the mission's final display call passes here. The other callers
+// (including menus, movies, loading and pause) continue through XD directly.
+// The stock callee (submit, then flip) receives this in ECX, pops 16 bytes
+// and returns zero.
+int __fastcall missionPresent(void* device, void*, DWORD a, DWORD b, DWORD c, DWORD d) {
+    if (!update.interpolating)
+        return present(device, a, b, c, d);
+    update.posesValid = guardedPrepare(update.continuous);
+    pacing.faults += !update.posesValid;
+
     // Each frame: rebuild the instance lists (except for the first, which
-    // the game just built), pose the scene at its alpha, submit, put the
+    // missionDraw just built), pose the scene at its alpha, submit, put the
     // poses back, wait for its slot and flip. The engine limiter is off
     // (target 0) during these flips and restored afterwards.
     static double lastFlip = 0;
-    frameClock.begin(seconds(), rate);
-    pacing.restarts += frameClock.restarted();
-    ++pacing.updates;
+    auto& fps = field<float>(xd::fpsTarget);
     const unsigned expected = static_cast<unsigned>(rate / 30);
     fps = 0.0f;
     unsigned flips = 0;
     bool stopped = false;
-    FrameClock::Frame frame{};
-    while (!stopped && flips < maxFrames &&
-           frameClock.next(seconds() + (flips ? laterCost.value : firstCost.value), frame)) {
-        const double begin = seconds();
+    do {
+        const double begin = flips ? seconds() : update.begin;
         if (flips)
             rebuildScene();
-        if (posesValid && frame.alpha < 1.0f)
-            posesValid = guardedApply(frame.alpha);
+        if (update.posesValid && update.frame.alpha < 1.0f)
+            update.posesValid = guardedApply(update.frame.alpha);
         reinterpret_cast<void(__cdecl*)()>(base + xd::submitScene)();
-        posesValid = guardedRestore() && posesValid;
+        update.posesValid = guardedRestore() && update.posesValid;
         const double built = seconds();
         (flips ? laterCost : firstCost).add(built - begin);
-        waitUntil(frame.time);
+        waitUntil(update.frame.time);
         const double flipped = seconds();
         pacing.build += (built - begin) * 1000.0;
         pacing.wait += (flipped - built) * 1000.0;
         stopped = reinterpret_cast<bool(__cdecl*)()>(base + xd::flip)();
         const double shown = seconds();
-        if (lastFlip > 0 && continuous && !frameClock.restarted())
+        if (lastFlip > 0 && update.continuous && !frameClock.restarted())
             pacing.add((shown - lastFlip) * 1000.0, 1000.0 / rate);
         lastFlip = shown;
         ++flips;
-    }
+    } while (!stopped && flips < maxFrames &&
+             frameClock.next(seconds() + laterCost.value, update.frame));
     pacing.skipped += flips < expected ? expected - flips : 0;
     if (fps == 0.0f)
-        fps = live.fps;
-    lastFlips = flips;
+        fps = update.fps;
+    update.flips = flips;
+
+    // Aiming and culling in the next update read the view that was drawn
+    // last. Leave the one of this update behind, like a stock frame.
+    if (eye.moving()) {
+        reinterpret_cast<void(__cdecl*)()>(base + xd::setupView)();
+        reinterpret_cast<void(__cdecl*)(void*)>(base + xd::setupTransforms)(
+            reinterpret_cast<void*>(base + xd::gameCamera + offsetof(GameCamera, view)));
+    }
     return 0;
+}
+
+struct Patch {
+    std::uintptr_t site;
+    BYTE opcode; // call or jmp, rel32
+    BYTE expected[5];
+    const void* target;
+};
+
+bool apply(const Patch& patch) {
+    auto* code = reinterpret_cast<BYTE*>(base + patch.site);
+    DWORD old = 0, previous = 0;
+    if (!VirtualProtect(code, sizeof(patch.expected), PAGE_EXECUTE_READWRITE, &old))
+        return false;
+    const auto delta = reinterpret_cast<std::uintptr_t>(patch.target) -
+                       (base + patch.site + sizeof(patch.expected));
+    code[0] = patch.opcode;
+    std::memcpy(code + 1, &delta, sizeof(delta));
+    if (!VirtualProtect(code, sizeof(patch.expected), old, &previous))
+        logLine("Could not restore a page protection.\r\n");
+    FlushInstructionCache(GetCurrentProcess(), code, sizeof(patch.expected));
+    return true;
 }
 
 bool initialize() {
@@ -425,28 +526,39 @@ bool initialize() {
         timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
     }
 
+    bool room = drawState.add(reinterpret_cast<void*>(base + xd::reticle), xd::reticleSize) &&
+                drawState.add(reinterpret_cast<void*>(base + xd::random), xd::randomSize);
+    for (unsigned i = 0; i < xd::portraitCount; ++i)
+        room = room && drawState.add(reinterpret_cast<void*>(base + xd::portraits +
+                                                             i * xd::portraitStride + xd::portraitState),
+                                     xd::portraitStateSize);
+
     // DirectInput is initialized on the main thread, before the first
-    // mission. Check the original CALL and its target again in memory.
-    auto* call = reinterpret_cast<BYTE*>(base + xd::missionCall);
-    constexpr BYTE expected[] = {0xe8, 0xdf, 0x03, 0x11, 0x00};
+    // mission. Check the original code and its targets again in memory.
+    const auto projectSlot = base + xd::projectSlot;
+    Patch patches[] = {
+        {xd::projectStub, 0xe9, {0xff, 0x25}, &project},
+        {xd::drawCall, 0xe8, {0xe8, 0xe7, 0x02, 0x00, 0x00}, &missionDraw},
+        {xd::missionCall, 0xe8, {0xe8, 0xdf, 0x03, 0x11, 0x00}, &missionPresent},
+    };
+    static_assert(xd::drawCall + 5 + 0x2e7 == xd::drawMission);
     static_assert(xd::missionCall + 5 + 0x1103df == xd::present);
-    if (std::memcmp(call, expected, sizeof(expected)) ||
-        field<std::uintptr_t>(xd::frameSlot) != base + xd::originalFrame) {
+    std::memcpy(patches[0].expected + 2, &projectSlot, 3); // low bytes of the slot address
+    bool known = room && field<std::uintptr_t>(xd::frameSlot) == base + xd::originalFrame;
+    for (const auto& patch : patches)
+        known = known && std::memcmp(reinterpret_cast<const void*>(base + patch.site), patch.expected,
+                                     sizeof(patch.expected)) == 0;
+    if (!known) {
         logLine("Mission display code or frame callback changed. Staying at stock timing.\r\n");
         return false;
     }
-    DWORD old = 0;
-    if (!VirtualProtect(call, sizeof(expected), PAGE_EXECUTE_READWRITE, &old)) {
-        logLine("Mission display call is read-only. Staying at stock timing.\r\n");
-        return false;
+    // Each one works alone; missionPresent does nothing without missionDraw.
+    for (const auto& patch : patches) {
+        if (!apply(patch)) {
+            logLine("Mission display code is read-only. Staying at stock timing.\r\n");
+            return false;
+        }
     }
-    const auto delta = reinterpret_cast<std::uintptr_t>(&missionPresent) -
-                       (base + xd::missionCall + sizeof(expected));
-    std::memcpy(call + 1, &delta, sizeof(delta));
-    DWORD previous;
-    if (!VirtualProtect(call, sizeof(expected), old, &previous))
-        logLine("Could not restore the mission page protection.\r\n");
-    FlushInstructionCache(GetCurrentProcess(), call, sizeof(expected));
     const bool menu = menu::install(base);
     logLine("MetalWolfChaos-unlock-fps " IRON_VERSION ", Steam 4390642 verified. Mission "
             "interpolation at FrameRate=%d, F8 toggles 30 in gameplay. Enabled=%d "
