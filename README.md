@@ -86,7 +86,7 @@ The mod runs under Proton like any other Windows game mod. Proton uses its own b
 - In the quick access menu (**…**) › **Performance**, turn the **frame limit** off or set it to the same rate as the mod. Otherwise it caps the extra frames.
 
 > [!NOTE]
-> Linux and Steam Deck support is being tested. If something doesn't work, please open an issue and attach `MetalWolfChaos-unlock-fps.log`.
+> The mod is confirmed working on Linux with Proton. If something doesn't work, please open an issue and attach `MetalWolfChaos-unlock-fps.log`.
 </details>
 
 <details>
