@@ -11,7 +11,9 @@
 // are settings (3-5 only with CUSTOM quality), 6 is DEFAULT and 7 RETURN.
 // The FRAME RATE row is drawn by the mod one slot below the last visible
 // setting. While it is selected the game's own selection is parked on 8,
-// which hides every other row's arrows, and the mod handles the input.
+// which hides every other row's arrows, and the mod handles the input. The
+// game would look up item 8 for the selection light and find RETURN, so the
+// light is drawn by the mod as well.
 namespace iron::menu {
 namespace {
 
@@ -48,6 +50,7 @@ constexpr std::uintptr_t leave = 0x1ecf50;
 constexpr std::uintptr_t itemPush = 0x1ebf67, item = 0x1ed110;
 constexpr std::uintptr_t selectPush = 0x1ebf89, select = 0x1ed0a0;
 constexpr std::uintptr_t helpPush = 0x1ebf9e, help = 0x1ed8d0;
+constexpr std::uintptr_t lightPush = 0x1ebfdf, light = 0x1ec100;
 
 // Input.
 constexpr std::uintptr_t mouse = 0x0418e0, mouseUpdate = 0x041b40, mouseHit = 0x041970;
@@ -55,7 +58,7 @@ constexpr std::uintptr_t mouseMoved = 0x1e7f10, mouseButton = 0x290710, mouseCan
 constexpr std::uintptr_t hoveredItem = 0x1e5c90;
 constexpr std::uintptr_t upHeld = 0x1e5d80, upRepeat = 0x1e0e10;
 constexpr std::uintptr_t downHeld = 0x1e5d70, downRepeat = 0x1e0da0;
-constexpr std::uintptr_t held = 0x1e5d30, pressed = 0x2712f0;
+constexpr std::uintptr_t leftPressed = 0x1e6c10, rightPressed = 0x1e6c20, pressed = 0x2712f0;
 
 // Output.
 constexpr std::uintptr_t sound = 0x26fb10, dialog = 0x20b1a0;
@@ -67,7 +70,6 @@ constexpr std::uintptr_t line = 0x2b7fa0, text = 0x213210, number = 0x213630;
 constexpr int rowSpacing = 35;
 constexpr int parked = 8;
 constexpr unsigned confirm = 0x110, cancel = 0x220;
-constexpr unsigned left = 4, right = 8;
 constexpr int cursorSound = 0xf, backSound = 0x11;
 
 template<class T>
@@ -95,7 +97,8 @@ bool hit(void* m, const short* rect) {
 bool moved(void* m) { return fn<bool(__thiscall*)(void*)>(at::mouseMoved)(m); }
 int button(void* m) { return fn<int(__thiscall*)(void*)>(at::mouseButton)(m); }
 bool mouseBack(void* m) { return fn<bool(__thiscall*)(void*)>(at::mouseCancel)(m); }
-bool isHeld(unsigned mask) { return fn<bool(__cdecl*)(unsigned)>(at::held)(mask); }
+bool leftPressed() { return fn<bool(__cdecl*)()>(at::leftPressed)(); }
+bool rightPressed() { return fn<bool(__cdecl*)()>(at::rightPressed)(); }
 bool up() { return fn<bool(__cdecl*)()>(at::upHeld)() && fn<bool(__cdecl*)()>(at::upRepeat)(); }
 bool down() { return fn<bool(__cdecl*)()>(at::downHeld)() && fn<bool(__cdecl*)()>(at::downRepeat)(); }
 
@@ -124,15 +127,11 @@ Rect valueArea(const Rect& row) { return {342, short(row.y0 + 2), 486, short(row
 
 bool active;
 int openedRate = defaultRate;
-unsigned holdTicks;
-int holdDirection;
 
 void refreshArrows() { fn<void(__cdecl*)()>(at::arrows)(); }
 
 void activate() {
     active = true;
-    holdTicks = 0;
-    holdDirection = 0;
     var<int>(at::selected) = parked;
     refreshArrows();
 }
@@ -169,7 +168,6 @@ void back() {
 }
 
 void change(int rate) {
-    rate = clampRate(rate);
     if (rate == frameRate())
         return;
     setFrameRate(rate);
@@ -211,28 +209,15 @@ void activeInput() {
         return;
     }
 
-    int rate = frameRate();
-    const int direction = isHeld(left) ? -1 : isHeld(right) ? 1 : 0;
-    if (direction != holdDirection)
-        holdTicks = 0;
-    holdDirection = direction;
-    if (direction) {
-        // Fast repeat moves to the next multiple of its step.
-        const int step = heldStep(holdTicks++);
-        if (step > 1)
-            rate = direction > 0 ? (rate / step + 1) * step : (rate - 1) / step * step;
-        else
-            rate += direction * step;
-    }
+    const int rate = frameRate();
     const bool clicked = button(m) == 3;
     const Rect l = leftArrow(row), r = rightArrow(row);
-    if (clicked && hit(m, &l.x0))
-        --rate;
-    else if (clicked && hit(m, &r.x0))
-        ++rate;
+    if (leftPressed() || (clicked && hit(m, &l.x0)))
+        change(stepRate(rate, -1));
+    else if (rightPressed() || (clicked && hit(m, &r.x0)))
+        change(stepRate(rate, 1));
     else if ((fn<unsigned(__cdecl*)()>(at::pressed)() & confirm) || (clicked && overRow))
-        rate = nextPreset(rate);
-    change(rate);
+        change(rate < maxRate ? stepRate(rate, 1) : minRate);
     refreshArrows();
 }
 
@@ -262,8 +247,6 @@ void __cdecl graphicsInput() {
 void __cdecl screenOpened() {
     active = false;
     openedRate = frameRate();
-    holdTicks = 0;
-    holdDirection = 0;
     refreshArrows();
 }
 
@@ -361,8 +344,23 @@ void __cdecl drawHelp(void* record, const short* rect) {
         return;
     }
     fn<void(__cdecl*)(const char*, const short*, int, unsigned, int, int, int, float)>(at::text)(
-        "Display frame rate. Confirm cycles 30/60/120/240/360.", rect, 0x10, 0xffc0c0c0u, 0, 0, 0,
+        "Frame rate: 30/60/90/120/144/165/240/360/480.", rect, 0x10, 0xffc0c0c0u, 0, 0, 0,
         0.0f);
+}
+
+// SELECTION_LIGHT is the green glow over the selected row.
+void __cdecl drawLight(void* record, const short* prim) {
+    Rect row{};
+    if (!active || !rowRect(row)) {
+        fn<void(__cdecl*)(void*, const short*)>(at::light)(record, prim);
+        return;
+    }
+    const auto* bytes = reinterpret_cast<const unsigned char*>(prim);
+    const Rect box{short(row.x0 + 14), row.y0, short(row.x1 + 14), row.y1};
+    unsigned color;
+    std::memcpy(&color, bytes + 0x14, sizeof(color));
+    fn<void(__cdecl*)(int, const short*, const short*, unsigned, int, unsigned)>(at::indexedSprite)(
+        static_cast<unsigned short>(prim[8]), &box.x0, prim + 4, color, bytes[0x13], 0x22205);
 }
 
 // A CALL rel32 (E8) or PUSH imm32 (68) whose target is checked first.
@@ -412,6 +410,7 @@ bool install(std::uintptr_t image) {
         {at::itemPush, 0x68, at::item, to(&drawItem)},
         {at::selectPush, 0x68, at::select, to(&placeSelection)},
         {at::helpPush, 0x68, at::help, to(&drawHelp)},
+        {at::lightPush, 0x68, at::light, to(&drawLight)},
     };
     for (const auto& p : patches) {
         if (!matches(p)) {

@@ -5,11 +5,11 @@
 <br>
 
 <img src="https://img.shields.io/badge/METAL%20WOLF%20CHAOS%20XD-Steam-14181c?style=for-the-badge&labelColor=0b0f12" alt="Metal Wolf Chaos XD on Steam">
-<img src="https://img.shields.io/badge/FRAME%20RATE-30%20%E2%86%92%20360-4dd6be?style=for-the-badge&labelColor=0b0f12" alt="Frame rate 30 to 360">
+<img src="https://img.shields.io/badge/FRAME%20RATE-30%20%E2%86%92%20480-4dd6be?style=for-the-badge&labelColor=0b0f12" alt="Frame rate 30 to 480">
 <img src="https://img.shields.io/badge/INSTALL-DRAG%20%26%20DROP-f59628?style=for-the-badge&labelColor=0b0f12" alt="Drag and drop install">
 <img src="https://img.shields.io/badge/LICENSE-GPL--3.0-c8ced2?style=for-the-badge&labelColor=0b0f12" alt="GPL-3.0">
 
-**Metal Wolf Chaos XD runs at 30 FPS. This mod renders it at 60, 120, 240, 360, or any rate in between,<br>
+**Metal Wolf Chaos XD runs at 30 FPS. This mod renders it at 60, 90, 120, 144, 165, 240, 360 or 480 FPS,<br>
 without speeding up the game.**
 
 <a href="https://github.com/abarchin/MetalWolfChaos-unlock-fps/releases/latest"><img src=".github/media/download.png" alt="Download the latest release" width="420"></a>
@@ -24,7 +24,7 @@ without speeding up the game.**
 
 Metal Wolf Chaos XD runs its game logic (physics, AI, timers and animation) 30 times per second, and simply unlocking the frame rate makes everything run too fast. This mod leaves the 30 Hz game logic alone. Between two game updates it renders extra frames, blending the camera, every object and every animated bone smoothly from one update to the next.
 
-- 🎯 **Smooth gameplay at any frame rate from 30 to 360 FPS.** Game speed, physics and timing stay exactly as the developers made them.
+- 🎯 **Smooth gameplay at up to 480 FPS.** Game speed, physics and timing stay exactly as the developers made them.
 - 🎛️ **Native in-game option.** A new **FRAME RATE** row in **Options › Graphics** looks and works like the game's own settings, with keyboard, gamepad and mouse.
 - 📦 **Drag and drop.** Copy the files into the game folder, start the game. No installer, no launcher, no extra runtimes.
 - 🛡️ **Safe by design.** The mod checks that `wilson.exe` is the exact Steam release before touching anything. It never modifies game files or saves.
@@ -105,8 +105,8 @@ The **FRAME RATE** row sits under **QUALITY** in **Options › Graphics** (under
 
 | Input | Action |
 |---|---|
-| **← / →** | Change by 1 FPS. Hold to speed up, then move in steps of 5 |
-| **Confirm** (Enter / Ⓐ) or click | Cycle presets: **30 → 60 → 120 → 240 → 360** |
+| **← / →** | Choose **30, 60, 90, 120, 144, 165, 240, 360 or 480** |
+| **Confirm** (Enter / Ⓐ) or click | Next rate; after 480 it goes back to 30 |
 | **Mouse** | Hover the row; click the ◁ ▷ arrows |
 | **RETURN** | Save. **BACK** discards changes, like every other option |
 | **DEFAULT** | Resets the frame rate to 60, along with the game's own defaults |
@@ -118,7 +118,7 @@ Settings live in `MetalWolfChaos-unlock-fps.ini` next to `wilson.exe`:
 
 ```ini
 [UnlockFps]
-FrameRate=60     ; 30-360. Also set from Options > Graphics.
+FrameRate=60     ; 30-480. Also set from Options > Graphics.
 Enabled=1        ; 0 = start at the original 30 FPS (F8 still toggles).
 Diagnostics=0    ; 1 = log frame pacing every 2 s to MetalWolfChaos-unlock-fps.log
 ```
@@ -144,9 +144,9 @@ The game still runs **one update every 33.3 ms**, so gameplay, physics, AI, miss
 - **Real interpolation, not frame blending.** World matrices are split into rotation (quaternion), position and scale. Rotations use spherical interpolation along the shortest arc, so spinning parts never shrink or skew. Skinned characters are interpolated per bone through their skinning palettes, and mirrored transforms are handled correctly.
 - **Cuts stay cuts.** A transform that jumps (camera cuts, teleports, respawns, sudden scale or handedness changes) is shown as-is rather than smeared across frames.
 - **The game never sees blended data.** Each blended matrix is written only if memory still holds the value the game left there, and the original is restored right after the frame is submitted. Every step is wrapped in crash guards that fall back to the normal frame.
-- **Frame pacing.** A scheduler spreads frames evenly over each 33.3 ms update window, at any rate from 30 to 360. If the PC can't keep up, frames go out as soon as they're ready with the exact blend for that moment, instead of stuttering.
+- **Frame pacing.** A scheduler spreads frames evenly over each 33.3 ms update window, at any rate from 30 to 480. If the PC can't keep up, frames go out as soon as they're ready with the exact blend for that moment, instead of stuttering.
 - **Native menu row.** The Graphics screen's input, drawing, help text, DEFAULT, RETURN and BACK handlers are extended in place, using the game's own textures, fonts and sounds.
-- **Tested.** `source/tests` covers the frame scheduler (even spacing at 60/120/144/240/360, slow-PC behaviour, stalls, rate changes) and the interpolation maths (slerp accuracy, angle wrap-around, mirrored rigs, rejection of cuts).
+- **Tested.** `source/tests` covers the frame scheduler (even spacing at 60/90/120/144/165/240/360/480, slow-PC behaviour, stalls, rate changes) and the interpolation maths (slerp accuracy, angle wrap-around, mirrored rigs, rejection of cuts).
 </details>
 
 ---
@@ -160,7 +160,7 @@ Measured in the first mission on the development PC with Diagnostics enabled:
 | **60** | 60 FPS, frame time 16.67 ms ± 0.06 | 30.00 Hz |
 | **120** | 120 FPS, frame time 8.33 ms ± 0.1 | 30.00 Hz |
 | **240** | 237–240 FPS | 30.00 Hz |
-| **360** | ~220–235 FPS (CPU limited) | 30.00 Hz |
+| **360** and **480** | ~235–255 FPS (CPU limited) | 30.00 Hz |
 
 Each extra frame re-runs the game's scene build on the CPU (about 3–4 ms in busy scenes), so very high rates are limited by CPU speed. When the PC can't reach the target, the game still runs at the correct speed; you just get fewer extra frames.
 

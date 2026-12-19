@@ -5,34 +5,28 @@
 
 namespace iron {
 
-// Rendering rate chosen in the Graphics menu. 30 is the stock game.
+// Rendering rates offered in the Graphics menu. 30 is the stock game. The
+// ini also accepts anything in between, for unusual monitors.
+inline constexpr int offeredRates[] = {30, 60, 90, 120, 144, 165, 240, 360, 480};
 inline constexpr int minRate = 30;
-inline constexpr int maxRate = 360;
+inline constexpr int maxRate = 480;
 inline constexpr int defaultRate = 60;
-inline constexpr int presets[] = {30, 60, 120, 240, 360};
 
 inline int clampRate(int rate) {
     return rate < minRate ? minRate : rate > maxRate ? maxRate : rate;
 }
 
-// Confirm cycles through the presets, upwards from the current value.
-inline int nextPreset(int rate) {
-    for (int preset : presets)
-        if (preset > rate)
-            return preset;
-    return presets[0];
-}
-
-// Holding left or right repeats after 12 menu ticks (0.4 s), every other
-// tick at first, then by 5 each tick after 2 seconds.
-inline int heldStep(unsigned ticks) {
-    if (ticks == 0)
-        return 1;
-    if (ticks < 12)
-        return 0;
-    if (ticks < 60)
-        return (ticks - 12) % 2 == 0;
-    return 5;
+// The next offered rate above or below the current one, which may be a
+// value from the ini. Stays put at either end.
+inline int stepRate(int rate, int direction) {
+    int below = minRate;
+    for (int offered : offeredRates) {
+        if (direction > 0 && offered > rate)
+            return offered;
+        if (offered < rate)
+            below = offered;
+    }
+    return direction < 0 ? below : clampRate(rate);
 }
 
 // Absolute timeline for one 30 Hz update and the frames displayed while

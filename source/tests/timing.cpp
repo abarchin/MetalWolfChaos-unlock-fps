@@ -65,16 +65,22 @@ void controller() {
 }
 
 void rates() {
-    check(clampRate(0) == 30 && clampRate(30) == 30 && clampRate(144) == 144 && clampRate(999) == 360);
-    check(nextPreset(30) == 60 && nextPreset(59) == 60 && nextPreset(60) == 120);
-    check(nextPreset(144) == 240 && nextPreset(359) == 360 && nextPreset(360) == 30);
-    check(heldStep(0) == 1 && heldStep(1) == 0 && heldStep(11) == 0);
-    check(heldStep(12) == 1 && heldStep(13) == 0 && heldStep(14) == 1 && heldStep(60) == 5);
+    check(clampRate(0) == 30 && clampRate(30) == 30 && clampRate(144) == 144 && clampRate(999) == 480);
+    const int expected[] = {30, 60, 90, 120, 144, 165, 240, 360, 480};
+    const int count = sizeof(expected) / sizeof(*expected);
+    check(stepRate(30, -1) == 30 && stepRate(480, 1) == 480);
+    for (int i = 0; i + 1 < count; ++i) {
+        check(stepRate(expected[i], 1) == expected[i + 1]);
+        check(stepRate(expected[i + 1], -1) == expected[i]);
+    }
+    // A custom rate from the ini moves to its neighbours.
+    check(stepRate(75, 1) == 90 && stepRate(75, -1) == 60);
+    check(stepRate(479, 1) == 480 && stepRate(31, -1) == 30);
 }
 
 void schedule() {
     // Integer multiples: evenly spaced frames ending on the update itself.
-    for (int rate : {60, 120, 240, 360}) {
+    for (int rate : {60, 90, 120, 240, 360, 480}) {
         FrameClock clock;
         double now = 100.0;
         window(clock, now, rate); // first window restarts the timeline
@@ -93,22 +99,23 @@ void schedule() {
         }
     }
 
-    // 144 Hz: 4 or 5 frames per update on one uniform grid, 30 updates/s.
-    {
+    // Not a multiple of 30, such as 144 Hz with 4 or 5 frames per update:
+    // one uniform grid, 30 updates/s.
+    for (int rate : {144, 165}) {
         FrameClock clock;
         double now = 5.0;
-        window(clock, now, 144);
+        window(clock, now, rate);
         double last = now;
         unsigned total = 0;
         for (int u = 0; u < 30; ++u) {
-            for (const auto& f : window(clock, now, 144)) {
-                check(std::abs((f.time - last) * 144 - 1.0) < 1.0e-6);
+            for (const auto& f : window(clock, now, rate)) {
+                check(std::abs((f.time - last) * rate - 1.0) < 1.0e-6);
                 check(f.alpha > 0.0f && f.alpha <= 1.0f);
                 last = f.time;
                 ++total;
             }
         }
-        check(total == 144);
+        check(total == static_cast<unsigned>(rate));
     }
 
     // Too slow for 360: frames follow the build cost evenly instead of
