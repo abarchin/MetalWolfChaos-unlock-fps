@@ -18,6 +18,7 @@ inline constexpr std::uint32_t fileSize = 9526272;
 inline constexpr std::uintptr_t application = 0x98c358;
 inline constexpr std::uintptr_t appGlobal = 0x5e9feec;
 inline constexpr std::uintptr_t appVtable = 0x5fc56c;
+inline constexpr std::uintptr_t renderFrame = application + 0x30c;
 inline constexpr std::uintptr_t frameSlot = application + 0xa2c;
 inline constexpr std::uintptr_t originalFrame = 0x5252a0;
 inline constexpr std::uintptr_t submitScene = 0x07b280;

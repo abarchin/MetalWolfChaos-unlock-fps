@@ -18,7 +18,7 @@
 #include <iterator>
 
 #ifndef IRON_VERSION
-#define IRON_VERSION "v1.0.1"
+#define IRON_VERSION "v1.0.2"
 #endif
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
